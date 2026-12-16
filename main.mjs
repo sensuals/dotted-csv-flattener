@@ -7,7 +7,7 @@ const rows = JSON.parse(readFileSync(inDir + '/' + name, 'utf8'));
 
 const NEEDS_QUOTE = /[",\n\r]/;
 function esc(s) {
-  if (!NEEDS_QUOTE.test(s)) return s;
+  if (s === '' || !NEEDS_QUOTE.test(s)) return s;
   return '"' + (s.indexOf('"') < 0 ? s : s.replaceAll('"', '""')) + '"';
 }
 
@@ -91,6 +91,9 @@ for (let i = 0; i < ncols; i++) {
 for (let i = 0; i < pairCol.length; i++) pairCol[i] = pos[pairCol[i]];
 
 let out = header.join(',') + '\n';
+// Dense emission costs about one join slot per column per row; sparse costs
+// about one insertion step per filled cell. Pick dense while columns stay
+// within a small multiple of the average filled cells per row.
 const avgPairs = rows.length ? pairCol.length / rows.length : 0;
 if (ncols === 0) {
   for (let r = 0; r < rows.length; r++) out += '\n';
