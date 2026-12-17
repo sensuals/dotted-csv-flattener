@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+const { readFileSync, readdirSync, openSync, writeSync, closeSync } = require('node:fs');
 
 const inDir = process.env.MAKEFUN_INPUT_DIR || '/input';
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
@@ -90,7 +90,11 @@ for (let i = 0; i < ncols; i++) {
 // Rewrite pair columns as sorted positions once, so emission reads them raw.
 for (let i = 0; i < pairCol.length; i++) pairCol[i] = pos[pairCol[i]];
 
+// Emit in 16K chunks: flattening and encoding one giant rope at the end
+// costs more than writing row strings out as they accumulate.
+const fd = openSync(outDir + '/' + name.slice(0, -3) + '.out', 'w');
 let out = header.join(',') + '\n';
+const flush = () => { if (out.length > 16384) { writeSync(fd, out); out = ''; } };
 // Dense emission costs about one join slot per column per row; sparse costs
 // about one insertion step per filled cell. Pick dense while columns stay
 // within a small multiple of the average filled cells per row.
@@ -103,7 +107,7 @@ if (ncols === 0) {
   for (let r = 0; r < rows.length; r++) {
     const end = rowStart[r + 1];
     for (let i = rowStart[r]; i < end; i++) dense[pairCol[i]] = pairCell[i];
-    out += dense.join(',') + '\n';
+    out += dense.join(',') + '\n'; flush();
     for (let i = rowStart[r]; i < end; i++) dense[pairCol[i]] = '';
   }
 } else {
@@ -131,8 +135,11 @@ if (ncols === 0) {
       out += commas.slice(0, prev < 0 ? p : p - prev) + pairCell[i];
       prev = p;
     }
-    out += commas.slice(0, ncols - 1 - (prev < 0 ? 0 : prev)) + '\n';
+    out += commas.slice(0, ncols - 1 - (prev < 0 ? 0 : prev)) + '\n'; flush();
   }
 }
 
-writeFileSync(outDir + '/' + name.slice(0, -3) + '.out', out);
+if (out) writeSync(fd, out);
+closeSync(fd);
+// Nothing left to do; skip the runtime's teardown work.
+process.exit(0);

@@ -1,1 +1,1 @@
-import './main.mjs';
+require('./main.cjs');
